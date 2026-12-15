@@ -18,6 +18,8 @@ def test_detects_tempo_and_key(tracks, name, bpm, key):
 def test_finds_bar_starts(tracks):
     a = analyze(tracks["c_major_120"])
     bar = 4 * 60 / 120
+    # The grid reaches back to the very first bar, even if the tracker skipped it.
+    assert abs(a.downbeats[0] - FIRST_DOWNBEAT) < 0.06
     # Every detected downbeat lands on a real bar line (within 60 ms).
     for t in a.downbeats:
         offset = (t - FIRST_DOWNBEAT) % bar

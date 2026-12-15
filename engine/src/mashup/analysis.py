@@ -65,6 +65,12 @@ def analyze(path: str | Path, title: str | None = None) -> TrackAnalysis:
 
     downbeat_times = _find_downbeats(low_onsets, sr, beat_frames, chroma)
 
+    # The beat tracker drops weak beats at the edges (quiet intros, fade-outs).
+    # Extend the grid to the whole song so "the first bar" really is the first.
+    period = 60 / bpm
+    beat_times = _extend_grid(beat_times, period, duration)
+    downbeat_times = _extend_grid(downbeat_times, period * BEATS_PER_BAR, duration)
+
     # Loudness and energy per bar.
     rms = librosa.feature.rms(y=y)[0]
     loudness_db = float(20 * np.log10(np.sqrt(np.mean(y**2)) + 1e-9))
@@ -97,6 +103,15 @@ def _bpm_from_beats(beat_times: np.ndarray) -> float:
     gaps = np.diff(beat_times)
     typical = gaps[np.abs(gaps / np.median(gaps) - 1) < 0.1]
     return float(60 / (typical.mean() if typical.size else np.median(gaps)))
+
+
+def _extend_grid(times: np.ndarray, period: float, duration: float) -> np.ndarray:
+    """Continue an evenly spaced grid backwards to 0 s and forwards to the end."""
+    if len(times) == 0:
+        return times
+    before = times[0] - period * np.arange(int(times[0] / period), 0, -1)
+    after = times[-1] + period * np.arange(1, int((duration - times[-1]) / period) + 1)
+    return np.r_[before, times, after]
 
 
 def _snap_to_kicks(beat_frames: np.ndarray, low_onsets: np.ndarray) -> np.ndarray:

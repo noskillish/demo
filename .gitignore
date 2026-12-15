@@ -29,3 +29,4 @@ engine/library
 library/
 __pycache__/
 .pytest_cache/
+engine/demo/

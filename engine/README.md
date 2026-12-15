@@ -21,6 +21,15 @@ uv run mashup make <vocal-id> <inst-id> --seconds 30   # quick preview
 uv run mashup serve                            # HTTP API on :8000
 ```
 
+## Demo
+
+```bash
+uv run python scripts/make_demo.py      # writes demo/song_a.mp3, song_b.mp3, mashup.mp3
+```
+
+Synthesises two original songs with exact stems (the "vocal" is a formant
+synthesiser singing vowels), then runs them through the engine end to end.
+
 The library lives in `./library` (set `MASHUP_LIBRARY` or `--library` to move it).
 Track ids are content hashes, so adding the same file twice costs nothing.
 
