@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Mashup engine
+engine/.venv
+engine/library
+library/
+__pycache__/
+.pytest_cache/
