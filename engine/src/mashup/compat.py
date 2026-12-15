@@ -1,8 +1,10 @@
 """How well do two tracks fit together?
 
 A mashup here means: the vocal of track A over the instrumental of track B.
-B sets the tempo and key; A is stretched and pitch-shifted to fit it. The
-score says how much A has to bend, and the plan says exactly how to bend it.
+B sets the key; A is pitch-shifted to fit it. For tempo, small gaps are
+closed by stretching A alone; bigger gaps are split so both tracks meet in
+the middle, which keeps each change small enough to sound natural. The score
+says how much the tracks have to bend, and the plan says exactly how.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ COMFORT_STRETCH = 0.08  # ±8% tempo change
 MAX_STRETCH = 0.16
 COMFORT_SEMITONES = 2
 FREE_STRETCH = 0.02  # changes this small are close to inaudible
+SHARE_ABOVE = 0.04  # bigger tempo gaps are split between both tracks
 
 
 @dataclass
@@ -25,6 +28,7 @@ class MashupPlan:
     instrumental_id: str
     target_bpm: float
     tempo_ratio: float  # play the vocal this many times faster (1.03 = 3% faster)
+    inst_tempo_ratio: float  # same for the instrumental (1.0 = untouched)
     beat_multiplier: float  # 1, 2 or 0.5 when matching half or double time
     semitones: int  # pitch shift applied to the vocal
     key_distance: int  # Camelot steps between the keys after shifting
@@ -51,17 +55,31 @@ def score_pair(vocal_id: str, vocal: TrackAnalysis, inst_id: str, inst: TrackAna
 
     # Tempo: allow half-time and double-time matches.
     candidates = [(abs(inst.bpm * m / vocal.bpm - 1), m) for m in (1.0, 2.0, 0.5)]
-    stretch, multiplier = min(candidates)
-    tempo_ratio = inst.bpm * multiplier / vocal.bpm
-    tempo_score = max(0.0, 1 - max(0.0, stretch - FREE_STRETCH) / (MAX_STRETCH - FREE_STRETCH))
-    pct = (tempo_ratio - 1) * 100
-    timing = {1.0: "", 2.0: " (double time)", 0.5: " (half time)"}[multiplier]
-    if stretch < 0.01:
-        reasons.append(f"Tempos already match ({vocal.bpm:.0f} vs {inst.bpm:.0f} BPM){timing}")
-    elif stretch <= COMFORT_STRETCH:
-        reasons.append(f"Vocal {'sped up' if pct > 0 else 'slowed'} {abs(pct):.1f}%{timing}")
+    _, multiplier = min(candidates)
+    gap = inst.bpm * multiplier / vocal.bpm  # how much faster the vocal must go if B stays put
+    if abs(gap - 1) <= SHARE_ABOVE:
+        tempo_ratio, inst_ratio = gap, 1.0
     else:
-        warnings.append(f"Vocal needs a {abs(pct):.0f}% tempo change{timing}, which will be audible")
+        tempo_ratio, inst_ratio = gap**0.5, gap**-0.5  # meet in the middle
+    target_bpm = vocal.bpm * tempo_ratio
+    stretch = max(abs(tempo_ratio - 1), abs(inst_ratio - 1))
+    tempo_score = max(0.0, 1 - max(0.0, stretch - FREE_STRETCH) / (MAX_STRETCH - FREE_STRETCH))
+    timing = {1.0: "", 2.0: " (double time)", 0.5: " (half time)"}[multiplier]
+
+    def change(ratio: float) -> str:
+        return f"{'sped up' if ratio > 1 else 'slowed'} {abs(ratio - 1) * 100:.1f}%"
+
+    if abs(gap - 1) < 0.01:
+        reasons.append(f"Tempos already match ({vocal.bpm:.0f} vs {inst.bpm:.0f} BPM){timing}")
+    elif inst_ratio == 1.0:
+        reasons.append(f"Vocal {change(tempo_ratio)}{timing}")
+    else:
+        reasons.append(
+            f"Both meet at {target_bpm:.0f} BPM{timing}: vocal {change(tempo_ratio)}, "
+            f"instrumental {change(inst_ratio)}"
+        )
+    if stretch > COMFORT_STRETCH:
+        warnings.append(f"Needs a {stretch * 100:.0f}% tempo change, which will be audible")
 
     # Key.
     semitones, distance = best_shift(vocal.key_obj, inst.key_obj)
@@ -113,8 +131,9 @@ def score_pair(vocal_id: str, vocal: TrackAnalysis, inst_id: str, inst: TrackAna
         plan=MashupPlan(
             vocal_id=vocal_id,
             instrumental_id=inst_id,
-            target_bpm=round(inst.bpm * multiplier, 2),
+            target_bpm=round(target_bpm, 2),
             tempo_ratio=round(tempo_ratio, 4),
+            inst_tempo_ratio=round(inst_ratio, 4),
             beat_multiplier=multiplier,
             semitones=semitones,
             key_distance=distance,

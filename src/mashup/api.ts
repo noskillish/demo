@@ -23,6 +23,7 @@ export interface MashupPlan {
   instrumental_id: string;
   target_bpm: number;
   tempo_ratio: number;
+  inst_tempo_ratio: number;
   beat_multiplier: number;
   semitones: number;
   key_distance: number;
@@ -46,6 +47,8 @@ export interface Mashup {
   mode: "stems" | "blend";
   stretch_engine: string;
   vocal_offset: number;
+  vocal_start: number;
+  drum_lock: number | null;
   duration: number;
   plan: MashupPlan;
 }

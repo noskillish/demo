@@ -45,14 +45,32 @@ Track ids are content hashes, so adding the same file twice costs nothing.
 | `library.py` | On-disk track store and the operations above |
 | `api.py`, `cli.py` | FastAPI app and command line |
 
+## How the hard parts work
+
+- **Tempo:** the beat tracker's reading is checked against every tempo from
+  55 to 200 BPM, scored by how well beats and bars explain the drum hits. That
+  catches syncopated grooves (a 3-3-2 kick pattern) read as 4/3 of the tempo.
+- **Meeting in the middle:** small tempo gaps (≤4%) stretch only the vocal;
+  bigger ones move both tracks halfway, so each change stays smaller.
+- **Choosing the section:** with stems, the vocal section that goes over the
+  instrumental is the 4-bar-aligned stretch with the most singing.
+- **Drum lock:** with stems, the vocal song's own drum stem gets the same
+  processing as its vocal and is nudged (under a beat) to line up with the
+  instrumental's drums. Beat grids that sit on the off-beat get corrected.
+
 ## Known limits and next steps
 
-- **Alignment** lines up the first bar of each song. Next: match sections
-  (put A's chorus over B's drop) using the per-bar energy and chroma.
-- **Tempo** is treated as constant. Live recordings that drift need a
-  beat-by-beat warp.
+- **Harmony is judged by key labels.** On real songs the key detector can be
+  unsure, and a bassline can borrow notes outside the key. Next: compare the
+  actual vocal and bass notes over time and pick the pitch shift that clashes
+  least.
+- **Bars are matched, phrases are not.** The engine knows where bars start,
+  not which bar begins a chord cycle, so a section can land a bar or two off
+  the other song's progression.
+- **Tempo is treated as constant** within the chosen section. Live recordings
+  that drift need a beat-by-beat warp (Rubber Band supports time maps).
 - **Time signature** is assumed 4/4.
 - **Heavy work runs inside the request.** Fine on one machine with a few
-  songs; stem separation (about a minute per song on a CPU) wants a job queue.
+  songs; stem separation (about two minutes per song on a CPU) wants a job queue.
 - **Arrangement editor**: a timeline for choosing sections, nudging timing and
   per-stem levels.

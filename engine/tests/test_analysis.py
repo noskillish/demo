@@ -24,3 +24,9 @@ def test_finds_bar_starts(tracks):
     for t in a.downbeats:
         offset = (t - FIRST_DOWNBEAT) % bar
         assert min(offset, bar - offset) < 0.06
+
+
+def test_syncopated_kicks_dont_fool_the_tempo(tracks):
+    """A 3-3-2 kick pattern at 90 BPM must not read as 120 (4/3) or 67.5 (3/4)."""
+    bpm = analyze(tracks["syncopated_90"]).bpm
+    assert any(abs(bpm / (90 * m) - 1) < 0.03 for m in (0.5, 1, 2)), bpm

@@ -53,7 +53,12 @@ def analyze(path: str | Path, title: str | None = None) -> TrackAnalysis:
     # Tempo and beats. Low-frequency onsets (mostly kick drums) are used to
     # make sure the grid sits on the beat rather than between beats.
     low_onsets = librosa.onset.onset_strength(y=y, sr=sr, fmax=200, n_mels=16)
-    _, beat_frames = librosa.beat.beat_track(y=y, sr=sr, units="frames")
+    onsets = librosa.onset.onset_strength(y=y, sr=sr)
+    tempo, beat_frames = librosa.beat.beat_track(onset_envelope=onsets, sr=sr, units="frames")
+    tracked = float(np.atleast_1d(tempo)[0])
+    resolved = _resolve_tempo_family(onsets, sr, tracked)
+    if resolved != tracked:
+        _, beat_frames = librosa.beat.beat_track(onset_envelope=onsets, sr=sr, bpm=resolved, units="frames")
     beat_frames = _snap_to_kicks(beat_frames, low_onsets)
     beat_times = librosa.frames_to_time(beat_frames, sr=sr)
     bpm = _bpm_from_beats(beat_times)
@@ -90,6 +95,51 @@ def analyze(path: str | Path, title: str | None = None) -> TrackAnalysis:
         loudness_db=round(loudness_db, 2),
         bar_energy=[round(float(e), 3) for e in bar_energy],
     )
+
+
+# Beat trackers sometimes lock onto the wrong pulse: on a syncopated groove
+# (a 3-3-2 kick pattern, say) the dotted-eighth pulse can look like the beat,
+# giving a reading 4/3 or 3/4 of the truth, or something in between. Half and
+# double readings are a different, harmless ambiguity: matching handles them.
+_SWITCH_MARGIN = 1.1  # another tempo must explain the rhythm 10% better
+_SAME_FAMILY = 0.04  # within 4% of the reading, its half or its double
+
+
+def _resolve_tempo_family(onsets: np.ndarray, sr: int, bpm: float, hop: int = 512) -> float:
+    """Check the tracker's tempo against every tempo from 55 to 200 BPM.
+
+    Each candidate is scored by how strongly the onsets repeat after one beat,
+    two beats, one bar and two bars at that tempo (bars weigh more: grooves
+    repeat per bar). The tracker's reading is kept unless a tempo outside its
+    half/double family clearly scores higher; then the member of the winner's
+    family closest to the original reading is returned.
+    """
+    x = onsets - onsets.mean()
+    if not np.any(x):
+        return bpm
+    ac = librosa.autocorrelate(x)
+    ac = ac / ac[0]
+    fps = sr / hop
+
+    def score(candidate: float) -> float:
+        parts = []
+        for beats, weight in ((1, 1.0), (2, 1.0), (4, 1.5), (8, 1.5)):
+            lag = int(round(beats * 60 / candidate * fps))
+            if lag + 2 < len(ac):
+                parts.append(weight * ac[max(0, lag - 1) : lag + 2].max())
+        return float(np.mean(parts)) if parts else -1.0
+
+    def family(b: float) -> list[float]:
+        return [b * m for m in (1.0, 0.5, 2.0) if 55 <= b * m <= 200]
+
+    current = max((score(m) for m in family(bpm)), default=-1.0)
+    grid = np.arange(55.0, 200.0, 0.25)
+    scores = np.array([score(b) for b in grid])
+    best = float(grid[scores.argmax()])
+    same_family = any(abs(best / m - 1) < _SAME_FAMILY for m in (bpm, bpm / 2, bpm * 2))
+    if same_family or scores.max() <= current * _SWITCH_MARGIN:
+        return bpm
+    return min(family(best), key=lambda m: abs(np.log(m / bpm)))
 
 
 def _bpm_from_beats(beat_times: np.ndarray) -> float:
