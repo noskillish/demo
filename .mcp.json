@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "messages": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--directory", "messages", "messages-mcp"],
+      "env": {
+        "MESSAGES_ALLOWED": "${MESSAGES_ALLOWED:-}",
+        "MESSAGES_DRY_RUN": "${MESSAGES_DRY_RUN:-}",
+        "MESSAGES_MAX_PER_HOUR": "${MESSAGES_MAX_PER_HOUR:-10}"
+      }
+    }
+  }
+}

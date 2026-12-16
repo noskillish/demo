@@ -3,8 +3,9 @@
 Find songs that fit together, then put one song's vocal over another song's instrumental.
 
 ```
-engine/   Python: analysis, match scoring, rendering, HTTP API
-src/      React + Vite web app, built on the Directory design system
+engine/    Python: analysis, match scoring, rendering, HTTP API
+src/       React + Vite web app, built on the Directory design system
+messages/  MCP server: lets Claude send iMessage/SMS from your Mac (see messages/README.md)
 ```
 
 ## Run it
